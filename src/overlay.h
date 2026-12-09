@@ -1,0 +1,22 @@
+#pragma once
+
+#include "config.h"
+
+#include <cstdint>
+
+namespace vc {
+
+struct PillStatus {
+    bool freeCam = false;
+    float speed = 1.0f;
+    float fov = 65.0f;
+    float roll = 0.0f;
+};
+
+void InitOverlayStyle();
+void LoadOverlayFonts();
+void ShutdownOverlay();
+void NotifyCornerChanged(HudCorner corner);
+void RenderOverlay(const PillStatus& status, const Config& config, uint32_t backbufferWidth, uint32_t backbufferHeight);
+
+} // namespace vc
