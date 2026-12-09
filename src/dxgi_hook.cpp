@@ -301,13 +301,27 @@ void TickCamera(bool focused, bool textInputActive) {
     FreeCam::TickRender(g_config, dt, focused, textInputActive);
 }
 
+bool IsDeviceRemovedHr(HRESULT hr) noexcept {
+    return hr == DXGI_ERROR_DEVICE_REMOVED ||
+           hr == DXGI_ERROR_DEVICE_RESET ||
+           hr == DXGI_ERROR_DEVICE_HUNG;
+}
+
+bool IsCurrentDeviceRemoved() noexcept {
+    return g_device && FAILED(g_device->GetDeviceRemovedReason());
+}
+
 void WaitForGpu() {
-    if (!g_commandQueue || !g_fence || !g_fenceEvent) {
+    if (!g_commandQueue || !g_fence || !g_fenceEvent || IsCurrentDeviceRemoved()) {
+        return;
+    }
+    if (g_fence->GetCompletedValue() == UINT64_MAX) {
         return;
     }
     const UINT64 waitVal = ++g_fenceValue;
     if (SUCCEEDED(g_commandQueue->Signal(g_fence.Get(), waitVal))) {
-        if (g_fence->GetCompletedValue() < waitVal) {
+        const UINT64 completed = g_fence->GetCompletedValue();
+        if (completed != UINT64_MAX && completed < waitVal) {
             if (SUCCEEDED(g_fence->SetEventOnCompletion(waitVal, g_fenceEvent))) {
                 WaitForSingleObject(g_fenceEvent, 2000);
             }
@@ -376,9 +390,11 @@ bool InitImGuiDx12(UINT bufferCount, DXGI_FORMAT rtvFormat) {
     return true;
 }
 
-// Only used when initialization fails on the render thread (never under the loader lock).
-void CleanupRenderState() {
-    WaitForGpu();
+// Only used on the render thread under g_renderMutex (never under the loader lock).
+void CleanupRenderState(bool waitForGpu = true) {
+    if (waitForGpu && !IsCurrentDeviceRemoved()) {
+        WaitForGpu();
+    }
 
     if (g_imguiDx12Init) {
         ImGui_ImplDX12_Shutdown();
@@ -397,15 +413,36 @@ void CleanupRenderState() {
     g_srvAlloc.Reset();
     g_commandList.Reset();
     g_fence.Reset();
+    g_fenceValue = 0;
     if (g_fenceEvent) {
         CloseHandle(g_fenceEvent);
         g_fenceEvent = nullptr;
     }
-    g_commandQueue.Reset();
+    {
+        std::lock_guard<std::mutex> queueLock(g_queueMutex);
+        g_commandQueue.Reset();
+    }
     g_device.Reset();
     g_swapChain.Reset();
     g_gameHwnd = nullptr;
     g_initialized = false;
+}
+
+// Releases all D3D12/DXGI references on DXGI_ERROR_DEVICE_REMOVED / DEVICE_RESET and re-arms
+// ExecuteCommandLists capture so ViceCam can cleanly re-initialize if the host recreates its device.
+void ResetForDeviceLost(bool deviceRemoved) {
+    CleanupRenderState(!deviceRemoved);
+    {
+        std::lock_guard<std::mutex> queueLock(g_queueMutex);
+        g_deviceRaw.store(nullptr, std::memory_order_release);
+        g_commandQueue.Reset();
+        g_queueCaptured.store(false, std::memory_order_release);
+    }
+    if (!g_shuttingDown.load(std::memory_order_acquire) &&
+        g_hooksInstalled.load(std::memory_order_acquire) &&
+        g_executeCmdListsTarget) {
+        MH_EnableHook(g_executeCmdListsTarget);
+    }
 }
 
 bool InitializeRenderState(IDXGISwapChain3* swapChain, ID3D12Device* device) {
@@ -487,6 +524,10 @@ void RenderImGuiFrame() {
     if (!g_initialized || !g_swapChain || !g_commandQueue || g_frameContexts.empty()) {
         return;
     }
+    if (IsCurrentDeviceRemoved()) {
+        ResetForDeviceLost(true);
+        return;
+    }
 
     const UINT bbIdx = g_swapChain->GetCurrentBackBufferIndex();
     if (bbIdx >= g_frameContexts.size()) {
@@ -504,16 +545,33 @@ void RenderImGuiFrame() {
         return;
     }
 
-    if (ctx.fenceValue != 0 && g_fence->GetCompletedValue() < ctx.fenceValue) {
+    const UINT64 completedValue = g_fence->GetCompletedValue();
+    if (completedValue == UINT64_MAX) {
+        ResetForDeviceLost(true);
+        return;
+    }
+    if (ctx.fenceValue != 0 && completedValue < ctx.fenceValue) {
         if (SUCCEEDED(g_fence->SetEventOnCompletion(ctx.fenceValue, g_fenceEvent))) {
             WaitForSingleObject(g_fenceEvent, 1000);
         }
+        if (g_fence->GetCompletedValue() == UINT64_MAX || IsCurrentDeviceRemoved()) {
+            ResetForDeviceLost(true);
+            return;
+        }
     }
 
-    if (FAILED(ctx.commandAllocator->Reset())) {
+    const HRESULT allocHr = ctx.commandAllocator->Reset();
+    if (FAILED(allocHr)) {
+        if (IsDeviceRemovedHr(allocHr) || IsCurrentDeviceRemoved()) {
+            ResetForDeviceLost(true);
+        }
         return;
     }
-    if (FAILED(g_commandList->Reset(ctx.commandAllocator.Get(), nullptr))) {
+    const HRESULT listHr = g_commandList->Reset(ctx.commandAllocator.Get(), nullptr);
+    if (FAILED(listHr)) {
+        if (IsDeviceRemovedHr(listHr) || IsCurrentDeviceRemoved()) {
+            ResetForDeviceLost(true);
+        }
         return;
     }
 
@@ -570,7 +628,8 @@ void RenderImGuiFrame() {
     barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
     g_commandList->ResourceBarrier(1, &barrier);
 
-    if (SUCCEEDED(g_commandList->Close())) {
+    const HRESULT closeHr = g_commandList->Close();
+    if (SUCCEEDED(closeHr)) {
         ID3D12CommandList* lists[] = { g_commandList.Get() };
         if (g_oExecuteCommandLists) {
             g_oExecuteCommandLists(g_commandQueue.Get(), 1, lists);
@@ -579,9 +638,14 @@ void RenderImGuiFrame() {
         }
 
         const UINT64 nextFence = ++g_fenceValue;
-        if (SUCCEEDED(g_commandQueue->Signal(g_fence.Get(), nextFence))) {
+        const HRESULT sigHr = g_commandQueue->Signal(g_fence.Get(), nextFence);
+        if (SUCCEEDED(sigHr)) {
             ctx.fenceValue = nextFence;
+        } else if (IsDeviceRemovedHr(sigHr) || IsCurrentDeviceRemoved()) {
+            ResetForDeviceLost(true);
         }
+    } else if (IsDeviceRemovedHr(closeHr) || IsCurrentDeviceRemoved()) {
+        ResetForDeviceLost(true);
     }
 }
 
@@ -614,15 +678,24 @@ void OnPresent(IDXGISwapChain* pSwapChain, UINT Flags) {
     }
 
     std::lock_guard<std::mutex> lock(g_renderMutex);
+    if (g_initialized && IsCurrentDeviceRemoved()) {
+        ResetForDeviceLost(true);
+    }
+
     if (!g_initialized) {
         ComPtr<IDXGISwapChain3> sc3;
         ComPtr<ID3D12Device> dev;
         if (SUCCEEDED(pSwapChain->QueryInterface(IID_PPV_ARGS(&sc3))) &&
-            SUCCEEDED(sc3->GetDevice(IID_PPV_ARGS(&dev)))) {
+            SUCCEEDED(sc3->GetDevice(IID_PPV_ARGS(&dev))) &&
+            SUCCEEDED(dev->GetDeviceRemovedReason())) {
             g_deviceRaw.store(dev.Get(), std::memory_order_release);
             if (g_queueCaptured.load(std::memory_order_acquire) && g_commandQueue) {
-                if (InitializeRenderState(sc3.Get(), dev.Get()) && g_executeCmdListsTarget) {
-                    MH_DisableHook(g_executeCmdListsTarget);
+                if (InitializeRenderState(sc3.Get(), dev.Get())) {
+                    if (g_executeCmdListsTarget) {
+                        MH_DisableHook(g_executeCmdListsTarget);
+                    }
+                } else {
+                    ResetForDeviceLost(FAILED(dev->GetDeviceRemovedReason()));
                 }
             }
         }
@@ -652,9 +725,21 @@ void GuardedOnPresent(IDXGISwapChain* pSwapChain, UINT Flags) {
     }
 }
 
+void HandlePresentResult(IDXGISwapChain* pSwapChain, HRESULT hr) {
+    if (!IsDeviceRemovedHr(hr) || g_shuttingDown.load(std::memory_order_acquire)) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_renderMutex);
+    if (g_initialized && pSwapChain == g_swapChain.Get()) {
+        ResetForDeviceLost(true);
+    }
+}
+
 HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags) {
     GuardedOnPresent(pSwapChain, Flags);
-    return g_oPresent(pSwapChain, SyncInterval, Flags);
+    const HRESULT hr = g_oPresent(pSwapChain, SyncInterval, Flags);
+    HandlePresentResult(pSwapChain, hr);
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE hkPresent1(
@@ -663,7 +748,9 @@ HRESULT STDMETHODCALLTYPE hkPresent1(
     UINT Flags,
     const DXGI_PRESENT_PARAMETERS* pParams) {
     GuardedOnPresent(pSwapChain, Flags);
-    return g_oPresent1(pSwapChain, SyncInterval, Flags, pParams);
+    const HRESULT hr = g_oPresent1(pSwapChain, SyncInterval, Flags, pParams);
+    HandlePresentResult(pSwapChain, hr);
+    return hr;
 }
 
 // Shared by ResizeBuffers and ResizeBuffers1; `resize` performs the original call.
@@ -676,6 +763,11 @@ HRESULT HandleResize(IDXGISwapChain* pSwapChain, ResizeCall&& resize) {
     std::lock_guard<std::mutex> lock(g_renderMutex);
 
     const bool isTargetSwapChain = g_initialized && (pSwapChain == g_swapChain.Get());
+    if (isTargetSwapChain && IsCurrentDeviceRemoved()) {
+        ResetForDeviceLost(true);
+        return resize();
+    }
+
     const UINT oldBufferCount = static_cast<UINT>(g_frameContexts.size());
     if (isTargetSwapChain) {
         WaitForGpu();
@@ -687,20 +779,28 @@ HRESULT HandleResize(IDXGISwapChain* pSwapChain, ResizeCall&& resize) {
 
     const HRESULT hr = resize();
 
-    if (isTargetSwapChain && SUCCEEDED(hr)) {
-        DXGI_SWAP_CHAIN_DESC desc{};
-        if (SUCCEEDED(g_swapChain->GetDesc(&desc)) && desc.BufferCount > 0) {
-            const DXGI_FORMAT newFmt = desc.BufferDesc.Format;
-            if (CreateSwapChainTargets(g_swapChain.Get(), desc.BufferCount, newFmt)) {
-                if (newFmt != g_rtvFormat || desc.BufferCount != oldBufferCount) {
-                    g_rtvFormat = newFmt;
-                    if (g_imguiDx12Init) {
-                        ImGui_ImplDX12_Shutdown();
-                        g_imguiDx12Init = false;
+    if (isTargetSwapChain) {
+        if (IsDeviceRemovedHr(hr) || IsCurrentDeviceRemoved()) {
+            ResetForDeviceLost(true);
+        } else if (SUCCEEDED(hr)) {
+            DXGI_SWAP_CHAIN_DESC desc{};
+            if (SUCCEEDED(g_swapChain->GetDesc(&desc)) && desc.BufferCount > 0) {
+                const DXGI_FORMAT newFmt = desc.BufferDesc.Format;
+                if (CreateSwapChainTargets(g_swapChain.Get(), desc.BufferCount, newFmt)) {
+                    if (newFmt != g_rtvFormat || desc.BufferCount != oldBufferCount) {
+                        g_rtvFormat = newFmt;
+                        if (g_imguiDx12Init) {
+                            ImGui_ImplDX12_Shutdown();
+                            g_imguiDx12Init = false;
+                        }
+                        if (!InitImGuiDx12(desc.BufferCount, g_rtvFormat) && IsCurrentDeviceRemoved()) {
+                            ResetForDeviceLost(true);
+                        }
+                    } else if (g_imguiDx12Init) {
+                        ImGui_ImplDX12_CreateDeviceObjects();
                     }
-                    InitImGuiDx12(desc.BufferCount, g_rtvFormat);
-                } else if (g_imguiDx12Init) {
-                    ImGui_ImplDX12_CreateDeviceObjects();
+                } else if (IsCurrentDeviceRemoved()) {
+                    ResetForDeviceLost(true);
                 }
             }
         }

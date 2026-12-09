@@ -42,13 +42,18 @@ public:
 
     void* Trampoline() const noexcept { return trampoline_; }
     bool Installed() const noexcept { return installed_; }
+    bool IsChained() const noexcept { return chained_; }
 
 private:
+    bool RestoreBytesIfHead() noexcept;
+
     void* target_ = nullptr;
+    void* detour_ = nullptr;
     void* trampoline_ = nullptr;
     std::array<uint8_t, kMaxPatchLen> originalBytes_{};
     std::size_t patchLen_ = 0u;
     bool installed_ = false;
+    bool chained_ = false;
 };
 
 } // namespace vc::rage

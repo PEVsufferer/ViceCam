@@ -175,6 +175,17 @@ bool IsReadableAddrCachedLocked(uintptr_t addr, std::size_t bytes) noexcept {
     return true;
 }
 
+bool IsExecutableAddr(uintptr_t addr) noexcept {
+    if (addr < 0x10000u || addr > kMaxUserAddress) {
+        return false;
+    }
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (VirtualQuery(reinterpret_cast<const void*>(addr), &mbi, sizeof(mbi)) != sizeof(mbi)) {
+        return false;
+    }
+    return mbi.State == MEM_COMMIT && IsExecutableProtection(mbi.Protect);
+}
+
 bool IsExecInImageBounds(uintptr_t addr, uint64_t imgBase, uint32_t imgSize) noexcept {
     if (imgBase == 0u || imgSize == 0u || addr < imgBase || addr >= imgBase + imgSize) {
         return false;
@@ -218,6 +229,20 @@ __declspec(noinline) bool TryMatchBytesGuarded(const void* address,
     }
 }
 
+__declspec(noinline) bool TryCopyBytesGuarded(const void* address,
+                                              std::size_t length,
+                                              uint8_t* outBuffer) noexcept {
+    if (!address || !outBuffer || length == 0u) {
+        return false;
+    }
+    __try {
+        std::memcpy(outBuffer, address, length);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 bool VerifyMappedCodeRegion(std::uintptr_t imageBase) noexcept {
     if (kScriptTickRva >= kExpectedImageSize ||
         kScriptTickPrologue.size() > static_cast<std::size_t>(kExpectedImageSize - kScriptTickRva)) {
@@ -236,7 +261,33 @@ bool VerifyMappedCodeRegion(std::uintptr_t imageBase) noexcept {
         return false;
     }
 
-    return TryMatchBytesGuarded(targetAddr, kScriptTickPrologue.data(), kScriptTickPrologue.size());
+    if (TryMatchBytesGuarded(targetAddr, kScriptTickPrologue.data(), kScriptTickPrologue.size())) {
+        return true;
+    }
+
+    // Accept an already-patched prologue (e.g. external VISE's 14-byte FF 25 00 00 00 00 <u64>
+    // or a 5-byte E9 <rel32> detour) when PE imageSize + coffTimestamp already matched.
+    std::array<uint8_t, InlineHook::kMinPatchLen> head{};
+    if (!TryCopyBytesGuarded(targetAddr, head.size(), head.data())) {
+        return false;
+    }
+
+    if (head[0] == 0xFFu && head[1] == 0x25u &&
+        head[2] == 0x00u && head[3] == 0x00u && head[4] == 0x00u && head[5] == 0x00u) {
+        uint64_t dst = 0u;
+        std::memcpy(&dst, head.data() + 6u, sizeof(dst));
+        return IsExecutableAddr(static_cast<uintptr_t>(dst));
+    }
+
+    if (head[0] == 0xE9u) {
+        int32_t rel32 = 0;
+        std::memcpy(&rel32, head.data() + 1u, sizeof(rel32));
+        const uintptr_t dst = (imageBase + kScriptTickRva + 5u) +
+                              static_cast<uintptr_t>(static_cast<intptr_t>(rel32));
+        return IsExecutableAddr(dst);
+    }
+
+    return false;
 }
 
 std::optional<std::uintptr_t> FindMappedGta6Image() noexcept {
@@ -964,9 +1015,10 @@ void BootstrapWorker() {
             g_bridge.active.store(true, std::memory_order_release);
             char msg[160]{};
             std::snprintf(msg, sizeof(msg),
-                          "Attached 1.0.2.1 @ 0x%llX (%zu natives)",
+                          "Attached 1.0.2.1 @ 0x%llX (%zu natives%s)",
                           static_cast<unsigned long long>(imageBase),
-                          g_bridge.nativeTable.Count());
+                          g_bridge.nativeTable.Count(),
+                          g_bridge.scriptHook.IsChained() ? ", chained" : "");
             SetStatus(RuntimeStatus::State::Attached, msg);
             return;
         }

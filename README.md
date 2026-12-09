@@ -60,13 +60,22 @@ In the trainer: `Up`/`Down` or `D-Pad` navigates, `Left`/`Right` adjusts values,
 
 ## Install
 
-1. Extract `ViceCam-v1.0.0-win64.zip` anywhere.
+1. Extract `ViceCam-v1.0.1-win64.zip` anywhere.
 2. Run `ViceCamLauncher.exe`, select a running DirectX 12 (x64) application, and click **INJECT VICECAM**.
 3. Keep `ViceCam.asi` in the same folder as `ViceCamLauncher.exe`.
 
 ## Configuration
 
 `ViceCam.ini` and `ViceCamWaypoints.ini` are created beside `ViceCam.asi`. Edits to `ViceCam.ini` apply live.
+
+## Compatibility & Troubleshooting
+
+- **External VISE Compatibility (`v1.0.1+`):** ViceCam automatically chains its script-thread hook alongside an external VISE core `.asi` regardless of load order. If you run external VISE at the same time, disable any separate camera script loaded inside VISE (such as `freecam.luau`) so it does not compete with ViceCam for `RENDER_SCRIPT_CAMS` camera control.
+- **`0x887A0005` (`DXGI_ERROR_DEVICE_REMOVED`):** ViceCam (`v1.0.1+`) cleanly releases its DirectX 12 overlay resources if the host GPU device is suspended or removed and re-initializes if the host recreates its swap chain. If the host application hits `0x887A0005` due to NVIDIA driver shader heap exhaustion, raise the shader heap size from an **Administrator** terminal before launching:
+
+```powershell
+nv-profile --mb 2048
+```
 
 ## Security & Checksum Verification
 
@@ -80,10 +89,10 @@ Because `ViceCamLauncher.exe` uses standard Windows process injection (`LoadLibr
 
 ### Checksum Verification
 
-Every release includes `SHA256SUMS.txt` covering `ViceCam-v1.0.0-win64.zip`, `ViceCamLauncher.exe`, and `ViceCam.asi`. Verify your downloaded files in PowerShell before running:
+Every release includes `SHA256SUMS.txt` covering `ViceCam-v1.0.1-win64.zip`, `ViceCamLauncher.exe`, and `ViceCam.asi`. Verify your downloaded files in PowerShell before running:
 
 ```powershell
-Get-FileHash .\ViceCam-v1.0.0-win64.zip, .\ViceCamLauncher.exe, .\ViceCam.asi -Algorithm SHA256 | Format-Table Algorithm, Hash, Path -AutoSize
+Get-FileHash .\ViceCam-v1.0.1-win64.zip, .\ViceCamLauncher.exe, .\ViceCam.asi -Algorithm SHA256 | Format-Table Algorithm, Hash, Path -AutoSize
 ```
 
 Compare the output against `SHA256SUMS.txt` on the release page, or compile `ViceCamLauncher.exe` and `ViceCam.asi` locally from source:

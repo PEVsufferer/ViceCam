@@ -1,6 +1,6 @@
 # Bundles the Release build into dist/ViceCam-<version>-win64.zip
 param(
-    [string]$Version = "v1.0.0"
+    [string]$Version = "v1.0.1"
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot

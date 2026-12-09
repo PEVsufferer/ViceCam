@@ -261,6 +261,87 @@ void TestFaultGuard() {
     CHECK(rBad.faulted && rBad.exception_code == EXCEPTION_ACCESS_VIOLATION);
 }
 
+using StubFn = int (*)(int);
+std::atomic<void*> g_chainOrigA{ nullptr };
+std::atomic<void*> g_chainOrigB{ nullptr };
+int g_chainHitsA = 0;
+int g_chainHitsB = 0;
+
+int ChainDetourA(int x) {
+    ++g_chainHitsA;
+    auto* orig = reinterpret_cast<StubFn>(g_chainOrigA.load(std::memory_order_acquire));
+    return orig ? orig(x + 10) : -1;
+}
+
+int ChainDetourB(int x) {
+    ++g_chainHitsB;
+    auto* orig = reinterpret_cast<StubFn>(g_chainOrigB.load(std::memory_order_acquire));
+    return orig ? orig(x + 100) : -1;
+}
+
+void TestInlineHookChaining() {
+    // Allocate a synthetic x64 function: 19 NOPs (matching kScriptTickPatchLen) + `lea eax, [rcx+1]; ret`.
+    auto* code = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    CHECK(code != nullptr);
+    if (!code) {
+        return;
+    }
+
+    std::array<uint8_t, 19> expectedPrologue{};
+    expectedPrologue.fill(0x90u);
+    std::memcpy(code, expectedPrologue.data(), expectedPrologue.size());
+    code[19] = 0x8Du; code[20] = 0x41u; code[21] = 0x01u; // lea eax, [rcx + 1]
+    code[22] = 0xC3u;                                     // ret
+    FlushInstructionCache(GetCurrentProcess(), code, 32);
+
+    auto fn = reinterpret_cast<StubFn>(code);
+    CHECK(fn(10) == 11);
+
+    // 1. Install first hook (simulating external VISE patching FF 25 00 00 00 00 <detourA> + NOPs).
+    g_chainOrigA.store(nullptr, std::memory_order_relaxed);
+    g_chainOrigB.store(nullptr, std::memory_order_relaxed);
+    g_chainHitsA = 0;
+    g_chainHitsB = 0;
+
+    vc::rage::InlineHook hookA;
+    std::string err;
+    CHECK(hookA.Install(code, reinterpret_cast<void*>(&ChainDetourA), expectedPrologue, expectedPrologue.size(),
+                        &err, &g_chainOrigA));
+    CHECK(hookA.Installed() && !hookA.IsChained());
+    CHECK(code[0] == 0xFFu && code[1] == 0x25u);
+    CHECK(fn(10) == 21 && g_chainHitsA == 1);
+
+    // 2. Chain second hook (simulating ViceCam attaching after external VISE).
+    vc::rage::InlineHook hookB;
+    CHECK(hookB.Install(code, reinterpret_cast<void*>(&ChainDetourB), expectedPrologue, expectedPrologue.size(),
+                        &err, &g_chainOrigB));
+    CHECK(hookB.Installed() && hookB.IsChained());
+    CHECK(g_chainOrigB.load(std::memory_order_acquire) == reinterpret_cast<void*>(&ChainDetourA));
+    CHECK(fn(10) == 121 && g_chainHitsB == 1 && g_chainHitsA == 2);
+
+    // 3. Exit restore on hookA while hookB is still at head must NOT clobber hookB's jump target.
+    hookA.RestoreBytesForProcessExit();
+    uint64_t headTarget = 0u;
+    std::memcpy(&headTarget, code + 6, sizeof(headTarget));
+    CHECK(headTarget == reinterpret_cast<uint64_t>(&ChainDetourB));
+    CHECK(fn(10) == 121 && g_chainHitsB == 2 && g_chainHitsA == 3);
+
+    // 4. Uninstalling hookB restores hookA cleanly without freeing hookA's detour.
+    CHECK(hookB.Uninstall());
+    std::memcpy(&headTarget, code + 6, sizeof(headTarget));
+    CHECK(headTarget == reinterpret_cast<uint64_t>(&ChainDetourA));
+    CHECK(fn(10) == 21 && g_chainHitsB == 2 && g_chainHitsA == 4);
+
+    // 5. Now that hookA is back at head, exit restore & uninstall restore the original prologue.
+    hookA.RestoreBytesForProcessExit();
+    CHECK(std::memcmp(code, expectedPrologue.data(), expectedPrologue.size()) == 0);
+    CHECK(fn(10) == 11);
+    CHECK(hookA.Uninstall());
+
+    VirtualFree(code, 0, MEM_RELEASE);
+}
+
 // ------------------------------------------------------------------ RageCamSession mock native tests
 
 struct MockWorld {
@@ -870,6 +951,7 @@ int main() {
     TestPdataStubExtractor();
     TestScriptTickSchedulerAndPin();
     TestFaultGuard();
+    TestInlineHookChaining();
     TestRageCamSession();
     TestWaypointsPersistence();
     TestConfig();
