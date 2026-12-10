@@ -1,5 +1,7 @@
 #include "inspector.h"
 
+#include "version.h"
+
 #include "camera.h"
 #include "freecam.h"
 #include "version.h"
@@ -455,7 +457,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
             ImGui::SetWindowFontScale(1.0f);
         }
 
-        // Settings & System read-only RAGE 1.0.2.1 status & MIT credits card
+        // Settings & System read-only runtime status & MIT credits card
         if (g_page == Page::SettingsSystem) {
             ImGui::Dummy(ImVec2(w, std::round(10.0f * uiScale)));
             const float diagFont = subFontSize * 0.90f;
@@ -463,9 +465,9 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
             const float cardInnerW = w - (padX + cardPad) * 2.0f;
 
             char line1[128]{};
-            std::snprintf(line1, sizeof(line1), "Native Bridge: %s | Natives: %u | Ticks: %llu",
+            std::snprintf(line1, sizeof(line1), "Runtime: %s | %s | Ticks: %llu",
+                          FreeCam::RuntimeName(),
                           rt.state == rage::RuntimeStatus::State::Attached ? "ATTACHED" : "SCANNING",
-                          rt.nativeCount,
                           static_cast<unsigned long long>(rt.scriptTicks));
             char line2[128]{};
             std::snprintf(line2, sizeof(line2), "CamHandle: %d (%s) | Exists:%c Act:%c Rnd:%c",
@@ -475,7 +477,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
                           snap.camIsActive ? 'Y' : 'N',
                           snap.camIsRendering ? 'Y' : 'N');
             const std::string line3 = "Binds: [" + keyCam + " / " + padCam + "] Cam | [" + keyMenu + " / " + padMenu + "] Menu | [" + keyTp + "] TP";
-            const char* line4 = "MIT Credits: CaullenOmdahl/vi-spectator-cam & letilav0/VISE";
+            const char* line4 = "ViceCam v" VICECAM_VERSION_STRING " | MIT Credits: CaullenOmdahl/vi-spectator-cam & letilav0/VISE";
 
             const float h1 = font->CalcTextSizeA(diagFont, cardInnerW, cardInnerW, line1).y;
             const float h2 = font->CalcTextSizeA(diagFont, cardInnerW, cardInnerW, line2).y;

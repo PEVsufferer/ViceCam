@@ -60,6 +60,7 @@ bool HideMenuDuringTour();
 
 SessionSnapshot GetSnapshot();
 rage::RuntimeStatus GetRuntimeStatus();
+const char* RuntimeName();  // "VISE" or "Standalone ASI"
 bool IsActive();
 
 // DLL_PROCESS_DETACH: loader-lock safe teardown.

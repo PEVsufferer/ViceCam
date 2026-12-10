@@ -5,12 +5,9 @@
 // matrix + FOV in static storage) is read every frame to draw a horizon and pillars, and
 // only written when the host's own input moves it (WASD/Space/C via GetAsyncKeyState,
 // mouse look via Raw Input while the right button is held). So:
-//   * FreeCam on  -> the host's input stops working (ViceCam blocks it) and ViceCam's
-//                    camera drives the view: no code patches needed.
+//   * FreeCam on  -> the host's input stops working (ViceCam blocks it).
 //   * The title shows the camera matrix position/angles/FOV as stored in memory.
-// At startup it writes profiles\ViceCamTestHost.ini next to itself with the camera's RVA,
-// so ViceCam binds it automatically. Run with --load-asi to LoadLibraryW ViceCam.asi
-// itself instead of using ViceCamLauncher.
+// Run with --load-asi to load ViceCam.asi at startup the way an ASI loader does.
 #include <Windows.h>
 #include <d3d12.h>
 #include <dxgi1_4.h>
@@ -19,12 +16,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <cstdio>
 #include <cwchar>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 
 using Microsoft::WRL::ComPtr;
@@ -58,30 +52,6 @@ void ResetCamera() {
     w.r[3] = XMVectorSet(0.0f, 2.0f, -10.0f, 1.0f);
     XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(g_camera.world), w);
     g_camera.fov = 65.0f;
-}
-
-// Lets ViceCam find g_camera: profiles\ViceCamTestHost.ini (rewritten only when it changes).
-void WriteProfile() {
-    const auto rva = reinterpret_cast<uintptr_t>(&g_camera) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    char text[768]{};
-    std::snprintf(text, sizeof(text),
-        "; Written by ViceCamTestHost.exe at startup for local testing. Not a shipped profile.\n"
-        "[Meta]\nGameName=ViceCam Test Host\nExecutable=ViceCamTestHost.exe\n"
-        "Notes=Static SimCamera - world matrix at +0x0 and vertical FOV at +0x40\n\n"
-        "[Camera]\nMatrixFormat=RowMajor4x4\nMatrixType=World\nUpAxis=Y\nHandedness=LH\nFovUnit=Deg\n\n"
-        "[Pointers]\nBaseRVA=0x%llX\nMatrixAddress=0x0\nFovAddress=0x%X\n",
-        static_cast<unsigned long long>(rva), static_cast<unsigned>(offsetof(SimCamera, fov)));
-
-    const std::filesystem::path dir = ExeDir() / L"profiles";
-    const std::filesystem::path file = dir / L"ViceCamTestHost.ini";
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    std::ifstream in(file, std::ios::binary);
-    const std::string current((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    in.close();
-    if (current != text) {
-        std::ofstream(file, std::ios::binary) << text;
-    }
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
@@ -323,7 +293,6 @@ struct Renderer {
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     ResetCamera();
-    WriteProfile();
     if (cmdLine && std::wcsstr(cmdLine, L"--load-asi")) {
         const std::wstring asi = (ExeDir() / L"ViceCam.asi").wstring();
         if (!LoadLibraryW(asi.c_str())) {

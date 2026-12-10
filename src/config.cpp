@@ -455,39 +455,4 @@ void SaveMenuScale(const std::filesystem::path& moduleDir, float scale) {
     WritePrivateProfileStringW(L"hud", L"menu_scale", buf, GetIniPath(moduleDir).c_str());
 }
 
-bool SaveControls(const std::filesystem::path& moduleDir, const ControlsConfig& ctrl) {
-    const std::filesystem::path iniPath = GetIniPath(moduleDir);
-    std::error_code ec;
-    if (!std::filesystem::exists(iniPath, ec)) {
-        std::ofstream(iniPath, std::ios::binary) << kDefaultIni;
-    }
-    const std::wstring ini = iniPath.wstring();
-    auto writeHex = [&](const wchar_t* key, uint32_t val, bool wide4) -> bool {
-        wchar_t buf[12]{};
-        swprintf_s(buf, wide4 ? L"0x%04X" : L"0x%02X", val);
-        return WritePrivateProfileStringW(L"controls", key, buf, ini.c_str()) != FALSE;
-    };
-    bool ok = true;
-    ok = writeHex(L"key_toggle_freecam", ctrl.keyToggleFreecam, false) && ok;
-    ok = writeHex(L"key_toggle_menu", ctrl.keyToggleMenu, false) && ok;
-    ok = writeHex(L"key_teleport", ctrl.keyTeleport, false) && ok;
-    ok = writeHex(L"key_move_forward", ctrl.keyMoveForward, false) && ok;
-    ok = writeHex(L"key_move_back", ctrl.keyMoveBack, false) && ok;
-    ok = writeHex(L"key_move_left", ctrl.keyMoveLeft, false) && ok;
-    ok = writeHex(L"key_move_right", ctrl.keyMoveRight, false) && ok;
-    ok = writeHex(L"key_move_up", ctrl.keyMoveUp, false) && ok;
-    ok = writeHex(L"key_move_down", ctrl.keyMoveDown, false) && ok;
-    ok = writeHex(L"key_speed_fast", ctrl.keySpeedFast, false) && ok;
-    ok = writeHex(L"key_speed_slow", ctrl.keySpeedSlow, false) && ok;
-    ok = writeHex(L"pad_chord_mod1", ctrl.padChordMod1, true) && ok;
-    ok = writeHex(L"pad_chord_mod2", ctrl.padChordMod2, true) && ok;
-    ok = writeHex(L"pad_toggle_freecam", ctrl.padToggleFreecam, true) && ok;
-    ok = writeHex(L"pad_toggle_menu", ctrl.padToggleMenu, true) && ok;
-    ok = writeHex(L"pad_teleport", ctrl.padTeleport, true) && ok;
-    ok = writeHex(L"pad_move_up", ctrl.padMoveUp, true) && ok;
-    ok = writeHex(L"pad_move_down", ctrl.padMoveDown, true) && ok;
-    ok = writeHex(L"pad_speed_boost", ctrl.padSpeedBoost, true) && ok;
-    return ok;
-}
-
 } // namespace vc

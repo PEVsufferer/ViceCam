@@ -1,5 +1,6 @@
 #include "freecam.h"
 
+#include "backend.h"
 #include "input.h"
 
 #include <algorithm>
@@ -49,6 +50,7 @@ std::vector<Command> g_pendingCmds;
 SessionSnapshot g_snapshot{};
 
 RageCamSession g_scriptSession;
+IGameBackend* g_backend = nullptr;  // set once in Initialize (render thread)
 
 void MergeLiveOverrides(Config& dst, const Config& incoming) {
     dst.requireCtrl = incoming.requireCtrl;
@@ -177,7 +179,8 @@ void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
         g_snapshot.cam = MakeInitialCamState(cfg);
     }
 
-    rage::Start(&OnScriptTick);
+    g_backend = &DetectRuntime();
+    g_backend->Start(&OnScriptTick);
 }
 
 void OnConfigReloaded(const Config& cfg) {
@@ -442,7 +445,11 @@ CamInput GetLastInput() {
 }
 
 rage::RuntimeStatus GetRuntimeStatus() {
-    return rage::GetStatus();
+    return g_backend ? g_backend->Status() : rage::RuntimeStatus{};
+}
+
+const char* RuntimeName() {
+    return g_backend ? g_backend->Name() : "Starting";
 }
 
 bool IsActive() {
@@ -451,7 +458,9 @@ bool IsActive() {
 }
 
 void RestoreForProcessExit() {
-    rage::ShutdownForProcessExit();
+    if (g_backend) {
+        g_backend->ShutdownForProcessExit();
+    }
 }
 
 } // namespace vc::FreeCam

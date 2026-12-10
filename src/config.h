@@ -118,7 +118,6 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir);
 void SaveHudMode(const std::filesystem::path& moduleDir, HudMode mode);
 void SaveHudCorner(const std::filesystem::path& moduleDir, HudCorner corner);
 void SaveMenuScale(const std::filesystem::path& moduleDir, float scale);
-bool SaveControls(const std::filesystem::path& moduleDir, const ControlsConfig& controls);
 
 // "W", "f2", "Space", "Insert", "Plus", "0x41" ... -> virtual-key code; 0 when unknown.
 uint32_t ParseKey(std::wstring_view name);

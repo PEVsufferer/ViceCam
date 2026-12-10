@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ViceCam VERSION 2.0.0 LANGUAGES C CXX)
+project(ViceCam VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +46,8 @@ target_compile_definitions(imgui_dx12 PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
 
 add_library(ViceCam SHARED
     src/dllmain.cpp
+    src/backend.h
+    src/backend.cpp
     src/config.h
     src/config.cpp
     src/camera.h
@@ -101,32 +103,10 @@ target_link_libraries(ViceCam PRIVATE
     d3d12.lib
     dxgi.lib
     dxguid.lib
+    delayimp.lib
 )
-
-# Standalone injector: dark Direct2D/DirectWrite GUI + CLI. Native Windows APIs only.
-add_executable(ViceCamLauncher WIN32
-    launcher/main.cpp
-    launcher/inject.h
-    launcher/inject.cpp
-    launcher/cli.h
-    launcher/targets.h
-    launcher/targets.cpp
-    launcher/processes.h
-    launcher/processes.cpp
-    launcher/ui.h
-    launcher/ui.cpp
-    launcher/launcher.manifest
-    src/config.h
-    src/config.cpp
-)
-target_compile_definitions(ViceCamLauncher PRIVATE ${VICECAM_DEFS})
-set_target_properties(ViceCamLauncher PROPERTIES COMPILE_WARNING_AS_ERROR ON)
-if(MSVC)
-    target_compile_options(ViceCamLauncher PRIVATE /W4 /permissive- /EHsc /utf-8)
-endif()
-target_link_libraries(ViceCamLauncher PRIVATE
-    d2d1.lib dwrite.lib windowscodecs.lib dwmapi.lib ole32.lib version.lib
-    comdlg32.lib shell32.lib user32.lib gdi32.lib)
+# Direct3D is bound only after the host has loaded it (see dllmain.cpp).
+target_link_options(ViceCam PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll)
 
 # Local DX12 test host for live checks (build output only, never packaged).
 add_executable(ViceCamTestHost WIN32 tests/dx12_test_host.cpp)
@@ -136,12 +116,13 @@ if(MSVC)
     target_compile_options(ViceCamTestHost PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
 target_link_libraries(ViceCamTestHost PRIVATE d3d12.lib dxgi.lib)
-add_dependencies(ViceCamTestHost ViceCam ViceCamLauncher)
+add_dependencies(ViceCamTestHost ViceCam)
 
-# Self-checks: config, input curves, RAGE Z-up camera math, standalone runtime, session natives, waypoints.
+# Self-checks: config, input curves, RAGE Z-up camera math, standalone runtime, session natives, waypoints, runtime detection.
 enable_testing()
 add_executable(vicecam_tests
     tests/vicecam_tests.cpp
+    src/backend.cpp
     src/config.cpp
     src/camera.cpp
     src/waypoints.cpp
@@ -149,13 +130,10 @@ add_executable(vicecam_tests
     src/rage/inline_hook.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.cpp
-    launcher/targets.cpp
-    launcher/processes.cpp
 )
-target_link_libraries(vicecam_tests PRIVATE version.lib)
-target_include_directories(vicecam_tests PRIVATE src launcher third_party/vise)
+target_include_directories(vicecam_tests PRIVATE src third_party/vise)
 set_target_properties(vicecam_tests PROPERTIES COMPILE_WARNING_AS_ERROR ON)
-target_compile_definitions(vicecam_tests PRIVATE ${VICECAM_DEFS} VICECAM_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(vicecam_tests PRIVATE ${VICECAM_DEFS})
 if(MSVC)
     target_compile_options(vicecam_tests PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
