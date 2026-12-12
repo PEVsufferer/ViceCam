@@ -29,7 +29,7 @@ Download `ViceCam-v<version>-win64.zip` from [Releases](https://github.com/PEVsu
 2. Put `ViceCam.asi` in the root folder, `plugins/` or `scripts/`.
 3. Start the game and press `F3` for the menu.
 
-### VISE / Vice Mods VI
+### VISE
 
 1. Install VISE.
 2. Put `ViceCam.asi` in `plugins/`, or install it with your mod manager.
@@ -102,6 +102,7 @@ Design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **[ViceCam](https://github.com/PEVsufferer/ViceCam)** (this repo) | DirectX 12 freecam, teleport and benchmark-tour overlay for controller and keyboard/mouse. |
 | [ViceCrash](https://github.com/PEVsufferer/ViceCrash) | Crash catcher, D3D12 DRED GPU-fault analyzer and diagnostic viewer. |
 | [ViceMon](https://github.com/PEVsufferer/ViceMon) | In-process DirectX 12 performance overlay and FrameView-compatible CSV benchmarker. |
+| [VImenu](https://github.com/PEVsufferer/VImenu) | Single-player, offline mod menu and trainer overlay for DirectX 12. |
 
 ## Credits & Licenses
 
