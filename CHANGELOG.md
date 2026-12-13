@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.1
+
+### Fixed
+- Installing and restoring the shared script-tick hook now holds the `Local\ViceSuite_ScriptHook_Lock` mutex (bounded wait), so VImenu, ViceCam and ViceDrive never patch the hook at the same time, whatever order they load in.
+
 ## v1.1.0
 
 ### Changed
