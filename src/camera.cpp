@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Adapted from CaullenOmdahl/vi-spectator-cam (src/math.hpp)
 // Copyright (c) 2026 CaullenOmdahl - Licensed under the MIT License.
 

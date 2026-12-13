@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 // DirectX 12 Native Bridge scripted spectator camera & teleport session.

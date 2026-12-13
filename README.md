@@ -1,3 +1,7 @@
+<p align="center"><img src="assets/banner.png" alt="ViceCam — part of ViceSuite" width="100%"></p>
+
+> Part of **ViceSuite**: [ViceASI](https://github.com/PEVsufferer/ViceASI) · [ViceCrash](https://github.com/PEVsufferer/ViceCrash) · [ViceMon](https://github.com/PEVsufferer/ViceMon) · **ViceCam** · [VImenu](https://github.com/PEVsufferer/VImenu). Settings and logs live in `%LOCALAPPDATA%\ViceSuite\ViceCam\`.
+
 **FreeCam, Teleport & Benchmarker** — a lightweight DirectX 12 camera `.asi` plugin with a Vice-Neon trainer overlay, simultaneous Controller + Keyboard/Mouse navigation, and persisted waypoint tours.
 
 # ViceCam

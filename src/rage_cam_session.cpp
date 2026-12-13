@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Adapted from CaullenOmdahl/vi-spectator-cam (src/main.cpp) & letilav0/VISE (sdk/include/vise_game.hpp & scripts/examples/freecam.luau)
 // Copyright (c) 2026 CaullenOmdahl, Copyright (c) 2026 letilav0 - Licensed under the MIT License.
 

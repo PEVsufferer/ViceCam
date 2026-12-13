@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.20)
 
 project(ViceCam VERSION 1.1.0 LANGUAGES C CXX)
 
+# One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
+set(VICECAM_VERSION_SUFFIX "")
+configure_file(src/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/gen/version.h" @ONLY)
+include_directories("${CMAKE_CURRENT_BINARY_DIR}/gen")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -76,7 +81,7 @@ add_library(ViceCam SHARED
     src/dxgi_hook.cpp
     src/vtable_indices.h
     src/vtable_check.c
-    src/version.h
+    ${CMAKE_CURRENT_BINARY_DIR}/gen/version.h
     src/version.rc
 )
 
