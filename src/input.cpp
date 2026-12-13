@@ -1,4 +1,5 @@
 #include "input.h"
+#include "vicesuite.h"
 
 #include <MinHook.h>
 #include <Xinput.h>
@@ -38,12 +39,10 @@ std::atomic<int32_t> g_wheel{ 0 };
 std::atomic<uint32_t> g_fakePacket{ 0 };
 std::atomic<HRAWINPUT> g_lastRaw{ nullptr };
 
-// Modified hotkeys (toggle cam, HUD, inspector, corner) + the unmodified alternate toggle.
+// Keyboard hotkeys (freecam, HUD, menu, corner), each with the exact modifier set it fires on.
 std::atomic<uint32_t> g_hkVk[4]{};
-std::atomic<uint32_t> g_hkAltVk{ 0 };
-std::atomic<bool> g_hkCtrl{ true };
-std::atomic<bool> g_hkShift{ false };
-std::atomic<bool> g_hkAlt{ false };
+std::atomic<uint32_t> g_hkMods[4]{};
+HWND g_subclassedHwnd = nullptr;
 
 bool g_unicodeWnd = true;
 std::atomic<WNDPROC> g_origWndProc{ nullptr };
@@ -346,17 +345,14 @@ bool ReadPad(XINPUT_STATE& s, ULONGLONG now) {
 // ---------------------------------------------------------------- window
 
 bool IsHotkeyChord(uint32_t vk) {
-    if (vk != 0 && vk == g_hkAltVk.load()) {
-        return true;
+    // Swallow exactly what PollHotkeys acts on: same key, same modifier set, nothing extra held.
+    const unsigned held = vicesuite::HeldMods();
+    for (size_t i = 0; i < std::size(g_hkVk); ++i) {
+        if (vk != 0 && vk == g_hkVk[i].load() && held == g_hkMods[i].load()) {
+            return true;
+        }
     }
-    bool match = false;
-    for (const auto& hk : g_hkVk) {
-        match = match || (vk != 0 && vk == hk.load());
-    }
-    return match &&
-           (!g_hkCtrl.load() || RealKeyDown(VK_CONTROL)) &&
-           (!g_hkShift.load() || RealKeyDown(VK_SHIFT)) &&
-           (!g_hkAlt.load() || RealKeyDown(VK_MENU));
+    return false;
 }
 
 bool IsUiInputMessage(UINT msg) {
@@ -460,6 +456,8 @@ ScopedPassthrough::~ScopedPassthrough() {
 }
 
 bool Install(HWND gameHwnd) {
+    // One ViceSuite DLL at a time reads-then-swaps the WndProc, so no subclass is lost between the two.
+    const vicesuite::ScopedLock installLock(vicesuite::kWndProcLock);
     HookApi("GetAsyncKeyState", &hkGetAsyncKeyState, g_oGetAsyncKeyState);
     HookApi("GetKeyState", &hkGetKeyState, g_oGetKeyState);
     HookApi("GetKeyboardState", &hkGetKeyboardState, g_oGetKeyboardState);
@@ -484,6 +482,7 @@ bool Install(HWND gameHwnd) {
         return false;
     }
     g_origWndProc.store(reinterpret_cast<WNDPROC>(prev));
+    g_subclassedHwnd = gameHwnd;
     return true;
 }
 
@@ -491,17 +490,30 @@ void Shutdown() {
     g_shutdown.store(true);
     g_captured.store(false);
     g_uiOpen.store(false);
+    // Unlink only while we are still the top of the chain; if a later subclass sits on us, restoring would
+    // cut it out, so hkWndProc stays in place as a pure pass-through (g_shutdown) instead.
+    const HWND h = g_subclassedHwnd;
+    if (h && IsWindow(h)) {
+        const LONG_PTR self = reinterpret_cast<LONG_PTR>(&hkWndProc);
+        const LONG_PTR orig = reinterpret_cast<LONG_PTR>(g_origWndProc.load());
+        const LONG_PTR top = g_unicodeWnd ? GetWindowLongPtrW(h, GWLP_WNDPROC) : GetWindowLongPtrA(h, GWLP_WNDPROC);
+        if (top == self && orig) {
+            g_unicodeWnd ? SetWindowLongPtrW(h, GWLP_WNDPROC, orig) : SetWindowLongPtrA(h, GWLP_WNDPROC, orig);
+        }
+    }
+    g_subclassedHwnd = nullptr;
 }
 
 void SetHotkeys(const Config& cfg) {
+    const unsigned hudMods = HotkeyMods(cfg);
     g_hkVk[0].store(cfg.controls.keyToggleFreecam);
+    g_hkMods[0].store(0);
     g_hkVk[1].store(cfg.toggleHudVk);
+    g_hkMods[1].store(hudMods);
     g_hkVk[2].store(cfg.controls.keyToggleMenu);
+    g_hkMods[2].store(0);
     g_hkVk[3].store(cfg.cornerVk);
-    g_hkAltVk.store(cfg.toggleCamAltVk);
-    g_hkCtrl.store(cfg.requireCtrl);
-    g_hkShift.store(cfg.requireShift);
-    g_hkAlt.store(cfg.requireAlt);
+    g_hkMods[3].store(hudMods);
 }
 
 void SetCaptured(bool captured) {
@@ -545,8 +557,8 @@ void DrainUiMessages(UiMessageFn handler) {
 }
 
 bool RealKeyDown(uint32_t vk) {
-    const auto fn = g_oGetAsyncKeyState ? g_oGetAsyncKeyState : &::GetAsyncKeyState;
-    return (fn(static_cast<int>(vk)) & 0x8000) != 0;
+    // Below every user32 detour (ours and other mods'), so hook order never changes what we read.
+    return vicesuite::RawKeyDown(static_cast<int>(vk));
 }
 
 CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
@@ -577,7 +589,6 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
     const bool padPlus = allowKbm && KeyPressed(VK_ADD, g_prevKeys[2]);
     const bool padMinus = allowKbm && KeyPressed(VK_SUBTRACT, g_prevKeys[3]);
     const bool resetKey = allowKbm && KeyPressed(k.reset, g_prevKeys[4]);
-    const bool teleportKey = allowKbm && KeyPressed(ctrl.keyTeleport, g_prevKeys[5]);
 
     if (!focused || !g_captured.load(std::memory_order_relaxed)) {
         g_havePrevCursor = false;
@@ -600,7 +611,7 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
             : ((ctrl.keySpeedSlow != 0 && RealKeyDown(ctrl.keySpeedSlow)) ? cfg.slowMult : 1.0f);
         in.speedSteps = (speedUp || padPlus ? 1 : 0) - (speedDown || padMinus ? 1 : 0);
         in.reset = resetKey;
-        in.teleportHere = teleportKey;
+        // Keyboard teleport is the exact Ctrl+T chord in PollHotkeys (freecam only); a bare T here would double it.
     }
 
     // Mouse look: always active when HUD closed, or while holding RMB when HUD is open.

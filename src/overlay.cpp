@@ -21,9 +21,9 @@ constexpr float kFontRegularSize = 15.0f;
 constexpr float kFontBoldSize = 17.0f;
 
 // Outrun / Vice Neon palette
-constexpr ImU32 kColCyan = IM_COL32(0, 245, 212, 255);         // #00F5D4
-constexpr ImU32 kColHotPink = IM_COL32(255, 46, 147, 255);     // #FF2E93
-constexpr ImU32 kColSunsetGold = IM_COL32(255, 176, 32, 255);  // #FFB020
+constexpr ImU32 kColCyan = IM_COL32(41, 194, 255, 255);        // ViceSuite sky #29C2FF
+constexpr ImU32 kColHotPink = IM_COL32(255, 42, 133, 255);     // ViceSuite magenta #FF2A85
+constexpr ImU32 kColSunsetGold = IM_COL32(255, 176, 46, 255);  // ViceSuite gold #FFB02E
 constexpr ImU32 kColWhite = IM_COL32(255, 255, 255, 255);
 constexpr ImU32 kColMuted = IM_COL32(150, 155, 175, 255);
 constexpr ImU32 kColSeparator = IM_COL32(120, 128, 148, 165);
@@ -159,7 +159,7 @@ void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbuff
     const int bgAlpha = std::clamp(static_cast<int>(std::lround(config.hudOpacity * 255.0f)), 38, 255);
     const ImVec2 pillMin(pillX, pillY);
     const ImVec2 pillMax(pillX + pillW, pillY + pillH);
-    dl->AddRectFilled(pillMin, pillMax, IM_COL32(18, 18, 28, bgAlpha), pillH * 0.5f);
+    dl->AddRectFilled(pillMin, pillMax, IM_COL32(10, 13, 24, bgAlpha), pillH * 0.5f);
     dl->AddRect(pillMin, pillMax, kColBorder, pillH * 0.5f, 0, S(1.0f));
 
     const float midY = pillY + pillH * 0.5f;

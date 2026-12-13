@@ -17,13 +17,10 @@ constexpr char kDefaultIni[] =
     ";            LBracket, RBracket, Up, Down, Left, Right, or hex (0x41).\n"
     "\n"
     "[hotkeys]\n"
-    "require_ctrl=1      ; modifiers for toggle_cam / toggle_hud / inspector / corner\n"
+    "require_ctrl=1      ; exact modifiers for toggle_hud / corner\n"
     "require_shift=0\n"
     "require_alt=0\n"
-    "toggle_cam=F2\n"
-    "toggle_cam_alt=Insert ; pressed alone, no modifiers. Empty = disabled\n"
     "toggle_hud=F1\n"
-    "inspector=F3\n"
     "corner=F4\n"
     "\n"
     "[hud]\n"
@@ -81,9 +78,10 @@ constexpr char kDefaultIni[] =
     "speed_down=Minus\n"
     "\n"
     "[controls]\n"
-    "key_toggle_freecam=0x71\n"
-    "key_toggle_menu=0x72\n"
-    "key_teleport=0x54\n"
+    "key_toggle_freecam=0x7B ; F12, pressed alone\n"
+    "key_toggle_menu=0x7A    ; F11, pressed alone\n"
+    "key_teleport=0x54       ; T, held with key_teleport_mods, only while freecam is active\n"
+    "key_teleport_mods=1     ; exact modifiers: 1 Ctrl + 2 Shift + 4 Alt\n"
     "key_move_forward=0x57\n"
     "key_move_back=0x53\n"
     "key_move_left=0x41\n"
@@ -94,8 +92,8 @@ constexpr char kDefaultIni[] =
     "key_speed_slow=0xA4\n"
     "pad_chord_mod1=0x0100\n"
     "pad_chord_mod2=0x0200\n"
-    "pad_toggle_freecam=0x8000\n"
-    "pad_toggle_menu=0x4000\n"
+    "pad_toggle_freecam=0x0000 ; with LB+RB; off by default, L3+R3 toggles freecam\n"
+    "pad_toggle_menu=0x8000    ; LB+RB+Y\n"
     "pad_teleport=0x1000\n"
     "pad_move_up=0xFF01\n"
     "pad_move_down=0xFF02\n"
@@ -345,17 +343,7 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     ReadBool(ini, L"hotkeys", L"require_ctrl", c.requireCtrl);
     ReadBool(ini, L"hotkeys", L"require_shift", c.requireShift);
     ReadBool(ini, L"hotkeys", L"require_alt", c.requireAlt);
-    ReadKey(ini, L"hotkeys", L"toggle_cam", c.toggleCamVk);
-    {
-        // Unlike other keys, an explicitly empty value disables the alternate toggle.
-        wchar_t probe[8]{};
-        GetPrivateProfileStringW(L"hotkeys", L"toggle_cam_alt", L"\x1", probe, 8, ini.c_str());
-        if (probe[0] != L'\x1') {  // key present (possibly empty)
-            c.toggleCamAltVk = ParseKey(ReadIniString(ini, L"hotkeys", L"toggle_cam_alt"));
-        }
-    }
     ReadKey(ini, L"hotkeys", L"toggle_hud", c.toggleHudVk);
-    ReadKey(ini, L"hotkeys", L"inspector", c.inspectorVk);
     ReadKey(ini, L"hotkeys", L"corner", c.cornerVk);
 
     c.hudMode = ReadChoice(ini, L"hud", L"mode", L"hidden") ? HudMode::Hidden : HudMode::Minimal;
@@ -418,6 +406,7 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     ReadHexOrKey(ini, L"controls", L"key_toggle_freecam", ctrl.keyToggleFreecam);
     ReadHexOrKey(ini, L"controls", L"key_toggle_menu", ctrl.keyToggleMenu);
     ReadHexOrKey(ini, L"controls", L"key_teleport", ctrl.keyTeleport);
+    ReadInt(ini, L"controls", L"key_teleport_mods", ctrl.keyTeleportMods, 0, 7);
     ReadHexOrKey(ini, L"controls", L"key_move_forward", ctrl.keyMoveForward);
     ReadHexOrKey(ini, L"controls", L"key_move_back", ctrl.keyMoveBack);
     ReadHexOrKey(ini, L"controls", L"key_move_left", ctrl.keyMoveLeft);
