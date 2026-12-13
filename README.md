@@ -20,7 +20,7 @@
 - **Simultaneous Dual Input:** Controller (`D-Pad` / `A` / `B` / `X` / `Y`) and Keyboard/Mouse work at the same time.
 - **Rebindable:** Every keyboard key and controller button / trigger can be changed in `ViceCam.ini`, with live hot-reload.
 
-![FreeCam Active with Status Pill](github%20screenshots/Screenshot%20%28122%29.png)
+![FreeCam Active with Status Pill](docs/screenshots/freecam.png)
 *FreeCam active in-game, showing live speed, FOV, and roll in the top-right status pill.*
 
 ## Installation
