@@ -1,4 +1,5 @@
 #include "inspector.h"
+#include "pev_identity.hpp"
 
 #include "version.h"
 
@@ -35,7 +36,7 @@ struct RowDef {
 
 constexpr float kSpeedPresets[] = { 0.25f, 1.0f, 5.0f, 20.0f };
 constexpr char kFooterLegend[] =
-    "[D-Pad / Arrows] Navigate & Adjust   [A / Enter] Select   [B / Backspace] Back/Close";
+    "[D-Pad / Arrows] Navigate & Adjust   [A / Enter] Select   [B / Backspace] Back/Close\n" PEV_BANNER;
 
 constexpr ImU32 kColBg = IM_COL32(11, 13, 21, 234);
 constexpr ImU32 kColSubBar = IM_COL32(18, 20, 32, 246);

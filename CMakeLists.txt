@@ -77,7 +77,7 @@ add_library(ViceCam SHARED
     src/vtable_indices.h
     src/vtable_check.c
     src/version.h
-    assets/vicecam_asi.rc
+    src/version.rc
 )
 
 set_target_properties(ViceCam PROPERTIES
