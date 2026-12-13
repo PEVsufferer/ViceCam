@@ -28,7 +28,7 @@ constexpr char kDefaultIni[] =
     "mode=minimal        ; minimal|hidden\n"
     "corner=top_right    ; top_left|top_right|bottom_right|bottom_left\n"
     "opacity=0.8\n"
-    "menu_scale=1.20     ; 0.75 - 1.75 trainer & pill UI scale\n"
+    "menu_scale=0.90     ; 0.75 - 1.75 trainer & pill UI scale\n"
     "\n"
     "[mouse]\n"
     "sens=0.08           ; degrees per raw count\n"

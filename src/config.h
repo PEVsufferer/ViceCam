@@ -75,7 +75,7 @@ struct Config {
     HudMode hudMode = HudMode::Minimal;
     HudCorner hudCorner = HudCorner::TopRight;
     float hudOpacity = 0.8f;
-    float menuScale = 1.20f;  // 0.75 - 1.75 trainer & HUD scale multiplier
+    float menuScale = 0.90f;  // 0.75 - 1.75 trainer & HUD scale multiplier
     // [mouse]
     float mouseSens = 0.08f;  // degrees per raw count
     bool mouseInvertY = false;

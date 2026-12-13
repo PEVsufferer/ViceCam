@@ -728,7 +728,7 @@ void TestConfig() {
           Near(c.fovMax, 130.0f) && Near(c.moveDamping, 8.0f));
     CHECK(c.freezePlayer && c.updateStreamingFocus && c.teleportGroundSnap);
     CHECK(!c.wheelAdjustsFov && c.hudMode == vc::HudMode::Minimal && c.hudCorner == vc::HudCorner::TopRight);
-    CHECK(Near(c.menuScale, 1.20f));
+    CHECK(Near(c.menuScale, 0.90f));
 
     vc::SaveHudMode(dir, vc::HudMode::Hidden);
     vc::SaveHudCorner(dir, vc::HudCorner::BottomRight);

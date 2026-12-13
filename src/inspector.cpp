@@ -40,7 +40,7 @@ constexpr char kFooterLegend[] =
     "[D-Pad / Arrows] Navigate & Adjust   [A / Enter] Select   [B / Backspace] Back/Close\n" PEV_BANNER;
 
 // ViceSuite palette: navy #0A0D18 panels, magenta #FF2A85 selection, sky #29C2FF bars, coral #FF708F warm accents.
-constexpr ImU32 kColBg = IM_COL32(10, 13, 24, 224);
+constexpr ImU32 kColBg = IM_COL32(10, 13, 24, 248);  // near-opaque: no other overlay bleeds through
 constexpr ImU32 kColSubBar = IM_COL32(14, 18, 33, 235);
 constexpr ImU32 kColRowAlt = IM_COL32(18, 23, 40, 140);
 constexpr ImU32 kColCyan = IM_COL32(41, 194, 255, 255);     // sky: sliders, counters, selection edge
@@ -354,7 +354,8 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     const float desiredWidth = std::max(baseWidth, std::max(measuredMaxRowWidth, footerSingleW) + horizontalPadding);
     const float panelWidth = std::min(maxAllowedWidth, desiredWidth);
 
-    ImGui::SetNextWindowPos(ImVec2(32.0f * uiScale, 32.0f * uiScale), ImGuiCond_Always);
+    // ViceSuite layout: top-right, under the status pill (VImenu owns top-left, ViceMon bottom-right).
+    ImGui::SetNextWindowPos(ImVec2(displayW - 32.0f * uiScale, 80.0f * uiScale), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(panelWidth, 0.0f), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, cornerRadius);
@@ -641,7 +642,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         const float descPad = std::round(12.0f * uiScale);
         const float descInnerW = w - (padX * 0.7f + descPad) * 2.0f;
         const std::string& descText = (rowCount > 0) ? rows[static_cast<size_t>(sel)].desc : std::string{};
-        const ImVec2 descSz = font->CalcTextSizeA(subFontSize, descInnerW, descInnerW, descText.c_str());
+        const ImVec2 descSz = font->CalcTextSizeA(subFontSize, FLT_MAX, descInnerW, descText.c_str());
         const float descBoxH = std::max(std::round(48.0f * uiScale), descSz.y + descPad * 2.0f);
 
         const ImVec2 dPos = ImGui::GetCursorScreenPos();
@@ -657,7 +658,9 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         const float footPadX = padX;
         const float footPadY = std::round(9.0f * uiScale);
         const float footInnerW = w - footPadX * 2.0f;
-        const ImVec2 footSz = font->CalcTextSizeA(subFontSize, footInnerW, footInnerW, kFooterLegend);
+        // max_width must be FLT_MAX: the panel is exactly as wide as the legend, and a finite max_width stops
+        // measuring at line 1, which cut the credit line off.
+        const ImVec2 footSz = font->CalcTextSizeA(subFontSize, FLT_MAX, footInnerW, kFooterLegend);
         const float footH = footSz.y + footPadY * 2.0f;
 
         const ImVec2 fPos = ImGui::GetCursorScreenPos();
