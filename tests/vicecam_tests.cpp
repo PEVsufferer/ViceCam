@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Self-checks for ViceCam's standalone Native Bridge runtime, camera math, session logic,
 // waypoints persistence, config, input curves, and runtime detection. Exit code = failures.
 
@@ -5,6 +6,7 @@
 #include "camera.h"
 #include "config.h"
 #include "input.h"
+#include "vicesuite.h"
 #include "rage/fault_guard.h"
 #include "rage/inline_hook.h"
 #include "rage/rage_runtime.h"
@@ -717,8 +719,8 @@ void TestConfig() {
     const vc::Config c = vc::LoadOrCreateConfig(dir);
     const vc::Config d{};
     CHECK(std::filesystem::exists(vc::GetIniPath(dir)));
-    CHECK(c.toggleCamVk == VK_F2 && c.toggleCamAltVk == VK_INSERT && c.toggleHudVk == VK_F1 &&
-          c.inspectorVk == VK_F3 && c.cornerVk == VK_F4 && c.requireCtrl);
+    CHECK(c.toggleHudVk == VK_F1 && c.cornerVk == VK_F4 && c.requireCtrl && !c.requireShift && !c.requireAlt);
+    CHECK(vc::Input::HotkeyMods(c) == vicesuite::kModCtrl);
     CHECK(c.keys.down == 'C' && c.keys.slow == VK_MENU && c.keys.up == VK_SPACE && c.keys.reset == 'R' &&
           c.keys.teleport == 'T' && c.keys.fovIn == 'Z' && c.keys.fovOut == 'X' && c.keys.speedUp == VK_OEM_PLUS);
     CHECK(Near(c.mouseSens, d.mouseSens) && c.dzLeft == d.dzLeft && c.dzRight == d.dzRight);
@@ -731,20 +733,19 @@ void TestConfig() {
     vc::SaveHudMode(dir, vc::HudMode::Hidden);
     vc::SaveHudCorner(dir, vc::HudCorner::BottomRight);
     vc::SaveMenuScale(dir, 1.45f);
-    WritePrivateProfileStringW(L"hotkeys", L"toggle_cam_alt", L"", vc::GetIniPath(dir).c_str());
     WritePrivateProfileStringW(L"keys", L"teleport", L"G", vc::GetIniPath(dir).c_str());
     const vc::Config r = vc::LoadOrCreateConfig(dir);
     CHECK(r.hudMode == vc::HudMode::Hidden && r.hudCorner == vc::HudCorner::BottomRight);
     CHECK(Near(r.menuScale, 1.45f));
-    CHECK(r.toggleCamAltVk == 0 && r.keys.teleport == 'G');
+    CHECK(r.keys.teleport == 'G');
 
     // [controls] default values & user overrides
-    CHECK(c.controls.keyToggleFreecam == 0x71 && c.controls.keyToggleMenu == 0x72 &&
-          c.controls.keyTeleport == 0x54 && c.controls.keyMoveUp == 0x20 &&
+    CHECK(c.controls.keyToggleFreecam == VK_F12 && c.controls.keyToggleMenu == VK_F11 &&
+          c.controls.keyTeleport == 'T' && c.controls.keyTeleportMods == 1 && c.controls.keyMoveUp == 0x20 &&
           c.controls.keyMoveDown == 0x43 && c.controls.keySpeedFast == 0xA0 &&
           c.controls.keySpeedSlow == 0xA4);
     CHECK(c.controls.padChordMod1 == 0x0100 && c.controls.padChordMod2 == 0x0200 &&
-          c.controls.padToggleFreecam == 0x8000 && c.controls.padToggleMenu == 0x4000 &&
+          c.controls.padToggleFreecam == 0 && c.controls.padToggleMenu == 0x8000 &&
           c.controls.padTeleport == 0x1000 && c.controls.padMoveUp == vc::kPadTriggerRT &&
           c.controls.padMoveDown == vc::kPadTriggerLT && c.controls.padSpeedBoost == 0x0040);
 

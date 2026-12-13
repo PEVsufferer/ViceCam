@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 // Where game actions run. The overlay and input only talk to the FreeCam mailbox; a backend supplies

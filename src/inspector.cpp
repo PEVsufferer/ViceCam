@@ -1,4 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "inspector.h"
+#include "pev_identity.hpp"
 
 #include "version.h"
 
@@ -35,19 +37,21 @@ struct RowDef {
 
 constexpr float kSpeedPresets[] = { 0.25f, 1.0f, 5.0f, 20.0f };
 constexpr char kFooterLegend[] =
-    "[D-Pad / Arrows] Navigate & Adjust   [A / Enter] Select   [B / Backspace] Back/Close";
+    "[D-Pad / Arrows] Navigate & Adjust   [A / Enter] Select   [B / Backspace] Back/Close\n" PEV_BANNER;
 
-constexpr ImU32 kColBg = IM_COL32(11, 13, 21, 234);
-constexpr ImU32 kColSubBar = IM_COL32(18, 20, 32, 246);
-constexpr ImU32 kColRowAlt = IM_COL32(16, 19, 30, 145);
-constexpr ImU32 kColCyan = IM_COL32(0, 245, 212, 255);
-constexpr ImU32 kColMagenta = IM_COL32(255, 46, 147, 255);
+// ViceSuite palette: navy #0A0D18 panels, magenta #FF2A85 selection, sky #29C2FF bars, coral #FF708F warm accents.
+constexpr ImU32 kColBg = IM_COL32(10, 13, 24, 224);
+constexpr ImU32 kColSubBar = IM_COL32(14, 18, 33, 235);
+constexpr ImU32 kColRowAlt = IM_COL32(18, 23, 40, 140);
+constexpr ImU32 kColCyan = IM_COL32(41, 194, 255, 255);     // sky: sliders, counters, selection edge
+constexpr ImU32 kColMagenta = IM_COL32(255, 42, 133, 255);
+constexpr ImU32 kColCoral = IM_COL32(255, 112, 143, 255);
 constexpr ImU32 kColWhite = IM_COL32(244, 248, 255, 255);
 constexpr ImU32 kColMuted = IM_COL32(154, 162, 184, 255);
-constexpr ImU32 kColSelectFill = IM_COL32(0, 245, 212, 48);
-constexpr ImU32 kColSelectBorder = IM_COL32(0, 245, 212, 215);
-constexpr ImU32 kColCardBg = IM_COL32(15, 18, 29, 240);
-constexpr ImU32 kColCardBorder = IM_COL32(58, 66, 92, 190);
+constexpr ImU32 kColSelectFill = IM_COL32(255, 42, 133, 70);
+constexpr ImU32 kColSelectBorder = IM_COL32(255, 42, 133, 230);
+constexpr ImU32 kColCardBg = IM_COL32(10, 13, 24, 230);
+constexpr ImU32 kColCardBorder = IM_COL32(41, 194, 255, 64);
 
 Page g_page = Page::MainMenu;
 int g_sel[3]{ 0, 0, 0 };
@@ -154,19 +158,19 @@ void DrawTrainerHeader(ImDrawList* dl,
     const float subH = std::round(31.0f * uiScale);
     const float totalH = gradH + titleH + subH; // ~92px * uiScale
 
-    // Cyan-to-magenta top gradient accent bar
+    // Magenta-to-coral sunset accent bar
     dl->AddRectFilledMultiColor(
         origin,
         ImVec2(origin.x + width, origin.y + gradH),
-        kColCyan, kColMagenta, kColMagenta, kColCyan);
+        kColMagenta, kColCoral, kColCoral, kColMagenta);
 
     // Title band
     const ImVec2 tMin(origin.x, origin.y + gradH);
     const ImVec2 tMax(origin.x + width, origin.y + gradH + titleH);
     dl->AddRectFilledMultiColor(
         tMin, tMax,
-        IM_COL32(12, 34, 48, 246), IM_COL32(48, 14, 40, 246),
-        IM_COL32(24, 14, 36, 246), IM_COL32(10, 22, 36, 246));
+        IM_COL32(52, 14, 44, 240), IM_COL32(20, 22, 48, 240),
+        IM_COL32(10, 13, 24, 240), IM_COL32(40, 16, 40, 240));
 
     ImFont* font = ImGui::GetFont();
     dl->AddText(font, titleFontSize,
@@ -221,10 +225,14 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     const ControlsConfig& ctrl = config.controls;
     const std::string keyCam = WideToAscii(FriendlyKeyName(ctrl.keyToggleFreecam));
     const std::string keyMenu = WideToAscii(FriendlyKeyName(ctrl.keyToggleMenu));
-    const std::string keyTp = WideToAscii(FriendlyKeyName(ctrl.keyTeleport));
+    std::string keyTp = WideToAscii(FriendlyKeyName(ctrl.keyTeleport));
+    if (ctrl.keyTeleportMods & 4) keyTp = "Alt+" + keyTp;
+    if (ctrl.keyTeleportMods & 2) keyTp = "Shift+" + keyTp;
+    if (ctrl.keyTeleportMods & 1) keyTp = "Ctrl+" + keyTp;
     const std::string padMod = WideToAscii(FriendlyPadName(ctrl.padChordMod1)) + "+" +
                                WideToAscii(FriendlyPadName(ctrl.padChordMod2));
-    const std::string padCam = padMod + "+" + WideToAscii(FriendlyPadName(ctrl.padToggleFreecam));
+    const std::string padCam = ctrl.padToggleFreecam ? padMod + "+" + WideToAscii(FriendlyPadName(ctrl.padToggleFreecam))
+                                                     : std::string("L3+R3");
     const std::string padMenu = padMod + "+" + WideToAscii(FriendlyPadName(ctrl.padToggleMenu));
     const std::string padTp = padMod + "+" + WideToAscii(FriendlyPadName(ctrl.padTeleport));
 
@@ -234,7 +242,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         rows.push_back({ "FreeCam Mode", snap.active ? "< ON >" : "< OFF >",
                          "Detach scripted camera from the player ped (" + keyCam + " / " + padCam + ").", false, false });
         rows.push_back({ "Teleport Player to Cam", "[" + WideToAscii(FriendlyPadName(ctrl.padTeleport)) + " / " + keyTp + "]",
-                         "Warp protagonist or current vehicle to the camera position (" + keyTp + " / " + padTp + ").", false, false });
+                         "Warp protagonist or current vehicle to the camera position (" + keyTp + " / " + padTp + ", FreeCam only).", false, false });
         rows.push_back({ "Reset Camera to Player", "[X / R]",
                          "Re-center FreeCam onto the gameplay camera behind the player.", false, false });
         rows.push_back({ "Flight Speed", FmtSpeed(snap.cam.speed),
@@ -318,8 +326,8 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     const float horizontalPadding = padX * 2.0f;
     const float rowH = std::round(46.0f * uiScale);
     const float rowSpacing = std::round(3.0f * uiScale);
-    const float cornerRadius = std::round(12.0f * uiScale);
-    const float cardRadius = std::round(8.0f * uiScale);
+    const float cornerRadius = std::round(3.0f * uiScale);
+    const float cardRadius = std::round(3.0f * uiScale);
     const float selBorderW = std::max(1.5f, 2.5f * uiScale);
 
     // Zero-clipping dynamic width calculation:

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 // Thread-safe FreeCam orchestration bridging DX12 render/UI thread and script thread.

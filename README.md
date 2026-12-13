@@ -1,3 +1,7 @@
+<p align="center"><img src="assets/banner.png" alt="ViceCam — part of ViceSuite" width="100%"></p>
+
+> Part of **ViceSuite**: [ViceASI](https://github.com/PEVsufferer/ViceASI) · [ViceCrash](https://github.com/PEVsufferer/ViceCrash) · [ViceMon](https://github.com/PEVsufferer/ViceMon) · **ViceCam** · [VImenu](https://github.com/PEVsufferer/VImenu). Settings and logs live in `%LOCALAPPDATA%\ViceSuite\ViceCam\`.
+
 **FreeCam, Teleport & Benchmarker** — a lightweight DirectX 12 camera `.asi` plugin with a Vice-Neon trainer overlay, simultaneous Controller + Keyboard/Mouse navigation, and persisted waypoint tours.
 
 # ViceCam
@@ -27,15 +31,15 @@ Download `ViceCam-v<version>-win64.zip` from [Releases](https://github.com/PEVsu
 
 1. Put [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) (x64) in the game's root folder, named `dinput8.dll`, `winmm.dll` or `version.dll`.
 2. Put `ViceCam.asi` in the root folder, `plugins/` or `scripts/`.
-3. Start the game and press `F3` for the menu.
+3. Start the game and press `F11` for the menu.
 
 ### VISE
 
 1. Install VISE.
 2. Put `ViceCam.asi` in `plugins/`, or install it with your mod manager.
-3. Start the game and press `F3` for the menu.
+3. Start the game and press `F11` for the menu.
 
-`ViceCam.ini` and `ViceCamWaypoints.ini` are created beside `ViceCam.asi`.
+`ViceCam.ini` and `ViceCamWaypoints.ini` live in `%LOCALAPPDATA%\ViceSuite\ViceCam\` (nothing is written to the game folder). An existing `ViceCam.ini` beside `ViceCam.asi` is copied there once on first run and otherwise only read.
 
 ## Runtime compatibility
 
@@ -54,9 +58,9 @@ ViceCam never checks executable names or window titles.
 
 | Keyboard | Controller | Action |
 |---|---|---|
-| `F2` | `LB + RB + Y` | Toggle FreeCam |
-| `F3` / `Insert` | `LB + RB + X` | Toggle trainer menu |
-| `T` | `LB + RB + A` | Teleport player to camera |
+| `F12` | `L3 + R3` | Toggle FreeCam |
+| `F11` | `LB + RB + Y` | Toggle trainer menu |
+| `Ctrl+T` | `LB + RB + A` | Teleport player to camera (FreeCam only) |
 | `W` `A` `S` `D` | Left Stick | Fly |
 | `Space` / `C` | `RT` / `LT` | Ascend / Descend |
 | Mouse | Right Stick | Look |
@@ -65,11 +69,11 @@ ViceCam never checks executable names or window titles.
 
 In the trainer: `Up`/`Down` or `D-Pad` navigates, `Left`/`Right` adjusts values, `Enter` or `A` selects, `Backspace` or `B` goes back.
 
-To rebind, edit `ViceCam.ini`: `[controls]` takes VK codes and XInput bitmasks / trigger codes, `[hotkeys]` the toggle keys and modifiers. Changes apply while the game runs, and on-screen legends follow your bindings.
+To rebind, edit `ViceCam.ini`: `[controls]` takes VK codes and XInput bitmasks / trigger codes, `[hotkeys]` the status-pill keys and their modifiers. Every bind fires only on its exact modifier set, so `Ctrl+F12` is not `F12`. Changes apply while the game runs, and on-screen legends follow your bindings.
 
 ## Troubleshooting
 
-- **No status pill:** check that your loader actually loads `ViceCam.asi` (it writes `ViceCam.ini` beside itself once the game window is up).
+- **No status pill:** check that your loader actually loads `ViceCam.asi` (it writes `%LOCALAPPDATA%\ViceSuite\ViceCam\ViceCam.ini` once the game window is up).
 - **VISE camera scripts:** disable any separate camera script in VISE (such as `freecam.luau`) so it does not compete with ViceCam for `RENDER_SCRIPT_CAMS`.
 - **`0x887A0005` (`DXGI_ERROR_DEVICE_REMOVED`):** ViceCam releases its DirectX 12 overlay resources and re-initializes if the game recreates its swap chain. If the game hits this because of NVIDIA driver shader heap exhaustion, raise the shader heap size from an **Administrator** terminal before launching:
 

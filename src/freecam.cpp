@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "freecam.h"
 
 #include "backend.h"
@@ -56,10 +57,7 @@ void MergeLiveOverrides(Config& dst, const Config& incoming) {
     dst.requireCtrl = incoming.requireCtrl;
     dst.requireShift = incoming.requireShift;
     dst.requireAlt = incoming.requireAlt;
-    dst.toggleCamVk = incoming.toggleCamVk;
-    dst.toggleCamAltVk = incoming.toggleCamAltVk;
     dst.toggleHudVk = incoming.toggleHudVk;
-    dst.inspectorVk = incoming.inspectorVk;
     dst.cornerVk = incoming.cornerVk;
     dst.hudMode = incoming.hudMode;
     dst.hudCorner = incoming.hudCorner;

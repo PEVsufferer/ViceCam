@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "dxgi_hook.h"
 
 #include "config.h"
@@ -5,6 +6,7 @@
 #include "input.h"
 #include "inspector.h"
 #include "overlay.h"
+#include "vicesuite.h"
 #include "vtable_indices.h"
 
 #include <MinHook.h>
@@ -136,7 +138,7 @@ struct HotkeyEdgeState {
 };
 
 // Module & configuration (render thread, under g_renderMutex)
-std::filesystem::path g_moduleDir;
+std::filesystem::path g_dataDir;
 Config g_config{};
 ULONGLONG g_lastIniCheckTick = 0;
 FILETIME g_lastIniWriteTime{};
@@ -186,7 +188,7 @@ SrvDescriptorAllocator g_srvAlloc;
 
 bool GetIniWriteTime(FILETIME& outFt) {
     WIN32_FILE_ATTRIBUTE_DATA fad{};
-    if (!GetFileAttributesExW(GetIniPath(g_moduleDir).c_str(), GetFileExInfoStandard, &fad)) {
+    if (!GetFileAttributesExW(GetIniPath(g_dataDir).c_str(), GetFileExInfoStandard, &fad)) {
         return false;
     }
     outFt = fad.ftLastWriteTime;
@@ -211,7 +213,7 @@ void PollIniHotReload() {
     FILETIME ft{};
     if (GetIniWriteTime(ft) && CompareFileTime(&ft, &g_lastIniWriteTime) != 0) {
         g_lastIniWriteTime = ft;
-        ApplyConfig(LoadOrCreateConfig(g_moduleDir));
+        ApplyConfig(LoadOrCreateConfig(g_dataDir));
     }
 }
 
@@ -234,24 +236,18 @@ void PollHotkeys(bool focused, bool textInputActive) {
         return;
     }
 
-    // Polled through the GetAsyncKeyState trampoline: works even for games that use
-    // RIDEV_NOLEGACY (no WM_KEYDOWN) and is never masked by our own suppression.
-    auto down = [](uint32_t vk) { return Input::RealKeyDown(vk); };
-    const bool mods = (!g_config.requireCtrl || down(VK_CONTROL)) &&
-                      (!g_config.requireShift || down(VK_SHIFT)) &&
-                      (!g_config.requireAlt || down(VK_MENU));
-    // Configured keys from [controls] toggle FreeCam, Trainer Menu, and Teleport.
-    const bool camDown = !textInputActive && g_config.controls.keyToggleFreecam != 0 &&
-                         down(g_config.controls.keyToggleFreecam);
+    // Read below every user32 detour: works for RIDEV_NOLEGACY games (no WM_KEYDOWN) and is never
+    // masked by our own or another mod's suppression. Every bind is an exact chord, so Ctrl+F12 or
+    // a ViceMon Ctrl+Shift chord never doubles as a bare ViceCam key.
+    const auto& ctl = g_config.controls;
+    const unsigned hudMods = Input::HotkeyMods(g_config);
+    const bool camDown = !textInputActive && vicesuite::ChordDown(ctl.keyToggleFreecam, 0);
     const bool camAltDown = false;
-    const bool inspectorDown =
-        !textInputActive &&
-        ((g_config.controls.keyToggleMenu != 0 && down(g_config.controls.keyToggleMenu)) ||
-         (g_config.toggleCamAltVk != 0 && down(g_config.toggleCamAltVk)));
-    const bool hudDown = mods && down(g_config.toggleHudVk);
-    const bool cornerDown = mods && down(g_config.cornerVk);
-    const bool teleportDown =
-        !textInputActive && g_config.controls.keyTeleport != 0 && down(g_config.controls.keyTeleport);
+    const bool inspectorDown = !textInputActive && vicesuite::ChordDown(ctl.keyToggleMenu, 0);
+    const bool hudDown = vicesuite::ChordDown(g_config.toggleHudVk, hudMods);
+    const bool cornerDown = vicesuite::ChordDown(g_config.cornerVk, hudMods);
+    const bool teleportDown = !textInputActive && FreeCam::IsActive() &&
+                              vicesuite::ChordDown(ctl.keyTeleport, static_cast<unsigned>(ctl.keyTeleportMods));
 
     if (camDown && !g_hotkeyState.prevCam) {
         FreeCam::Toggle();
@@ -264,12 +260,12 @@ void PollHotkeys(bool focused, bool textInputActive) {
     }
     if (hudDown && !g_hotkeyState.prevHud) {
         g_config.hudMode = (g_config.hudMode == HudMode::Minimal) ? HudMode::Hidden : HudMode::Minimal;
-        SaveHudMode(g_moduleDir, g_config.hudMode);
+        SaveHudMode(g_dataDir, g_config.hudMode);
         GetIniWriteTime(g_lastIniWriteTime);
     }
     if (cornerDown && !g_hotkeyState.prevCorner) {
         g_config.hudCorner = static_cast<HudCorner>((static_cast<uint8_t>(g_config.hudCorner) + 1) % 4);
-        SaveHudCorner(g_moduleDir, g_config.hudCorner);
+        SaveHudCorner(g_dataDir, g_config.hudCorner);
         GetIniWriteTime(g_lastIniWriteTime);
         NotifyCornerChanged(g_config.hudCorner);
     }
@@ -294,7 +290,7 @@ void TickCamera(bool focused, bool textInputActive) {
     if (chords.toggleMenu) {
         SetInspectorOpen(!g_inspectorOpen);
     }
-    if (chords.teleport) {
+    if (chords.teleport && FreeCam::IsActive()) {
         FreeCam::TeleportPlayerHere(FreeCam::TeleportGroundSnap());
     }
 
@@ -438,11 +434,7 @@ void ResetForDeviceLost(bool deviceRemoved) {
         g_commandQueue.Reset();
         g_queueCaptured.store(false, std::memory_order_release);
     }
-    if (!g_shuttingDown.load(std::memory_order_acquire) &&
-        g_hooksInstalled.load(std::memory_order_acquire) &&
-        g_executeCmdListsTarget) {
-        MH_EnableHook(g_executeCmdListsTarget);
-    }
+    // Clearing g_queueCaptured re-arms capture; the hook itself stays enabled for the process lifetime.
 }
 
 bool InitializeRenderState(IDXGISwapChain3* swapChain, ID3D12Device* device) {
@@ -513,7 +505,7 @@ bool InitializeRenderState(IDXGISwapChain3* swapChain, ID3D12Device* device) {
         Input::SetHotkeys(g_config);
         Input::Install(g_gameHwnd);
         // First frame: the exe is fully unpacked now, so AOB scans see real code.
-        FreeCam::Initialize(g_moduleDir, g_config);
+        FreeCam::Initialize(g_dataDir, g_config);
         g_inputInstalled = true;
     }
     g_initialized = true;
@@ -610,7 +602,7 @@ void RenderImGuiFrame() {
 
         if (g_inspectorOpen) {
             bool open = true;
-            Inspector::Render(&open, g_config, g_moduleDir);
+            Inspector::Render(&open, g_config, g_dataDir);
             if (!open) {
                 SetInspectorOpen(false);
             }
@@ -654,7 +646,12 @@ void STDMETHODCALLTYPE hkExecuteCommandLists(
     UINT NumCommandLists,
     ID3D12CommandList* const* ppCommandLists) {
 
-    if (!g_queueCaptured.load(std::memory_order_acquire) && !g_shuttingDown.load(std::memory_order_acquire)) {
+    // Once captured this is a pure pass-through. The hook is never disabled: MH_DisableHook would restore
+    // the bytes MinHook saw at create time and wipe any detour another mod stacked on top since.
+    if (g_queueCaptured.load(std::memory_order_acquire)) {
+        return g_oExecuteCommandLists(pQueue, NumCommandLists, ppCommandLists);
+    }
+    if (!g_shuttingDown.load(std::memory_order_acquire)) {
         ID3D12Device* expectedDevice = g_deviceRaw.load(std::memory_order_acquire);
         if (expectedDevice && pQueue && pQueue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT) {
             ComPtr<ID3D12Device> queueDevice;
@@ -690,11 +687,7 @@ void OnPresent(IDXGISwapChain* pSwapChain, UINT Flags) {
             SUCCEEDED(dev->GetDeviceRemovedReason())) {
             g_deviceRaw.store(dev.Get(), std::memory_order_release);
             if (g_queueCaptured.load(std::memory_order_acquire) && g_commandQueue) {
-                if (InitializeRenderState(sc3.Get(), dev.Get())) {
-                    if (g_executeCmdListsTarget) {
-                        MH_DisableHook(g_executeCmdListsTarget);
-                    }
-                } else {
+                if (!InitializeRenderState(sc3.Get(), dev.Get())) {
                     ResetForDeviceLost(FAILED(dev->GetDeviceRemovedReason()));
                 }
             }
@@ -903,8 +896,11 @@ bool ResolveDummyVtableAddresses() {
 } // namespace
 
 void Install(HMODULE hModule) {
-    g_moduleDir = GetModuleDirectory(hModule);
-    g_config = LoadOrCreateConfig(g_moduleDir);
+    // Everything ViceCam writes lives in %LOCALAPPDATA%\ViceSuite\ViceCam; copies beside the .asi are only read, once.
+    const std::filesystem::path moduleDir = GetModuleDirectory(hModule);
+    vicesuite::DataFile(moduleDir, L"ViceCam", L"ViceCamWaypoints.ini");
+    g_dataDir = vicesuite::DataFile(moduleDir, L"ViceCam", L"ViceCam.ini").parent_path();
+    g_config = LoadOrCreateConfig(g_dataDir);
     GetIniWriteTime(g_lastIniWriteTime);
     g_lastIniCheckTick = GetTickCount64();
 
@@ -912,6 +908,8 @@ void Install(HMODULE hModule) {
         return;
     }
 
+    // Create+enable must not interleave with another ViceSuite DLL patching the same prologues.
+    const vicesuite::ScopedLock hookLock(vicesuite::kD3D12HookLock);
     if (MH_Initialize() != MH_OK) {
         return;
     }

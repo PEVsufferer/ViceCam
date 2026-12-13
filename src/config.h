@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include <Windows.h>
@@ -21,9 +22,10 @@ constexpr uint32_t kPadTriggerLT = 0xFF02u;
 
 struct ControlsConfig {
     // Keyboard bindings (VK_*)
-    uint32_t keyToggleFreecam = 0x71;   // F2
-    uint32_t keyToggleMenu = 0x72;      // F3
-    uint32_t keyTeleport = 0x54;        // T
+    uint32_t keyToggleFreecam = 0x7B;   // F12, no modifiers
+    uint32_t keyToggleMenu = 0x7A;      // F11, no modifiers
+    uint32_t keyTeleport = 0x54;        // T, held with keyTeleportMods, freecam only
+    int keyTeleportMods = 1;            // exact modifiers: 1 Ctrl + 2 Shift + 4 Alt
     uint32_t keyMoveForward = 0x57;     // W
     uint32_t keyMoveBack = 0x53;        // S
     uint32_t keyMoveLeft = 0x41;        // A
@@ -35,8 +37,8 @@ struct ControlsConfig {
     // Controller bindings (XINPUT_GAMEPAD_* bitmasks + virtual trigger codes)
     uint32_t padChordMod1 = 0x0100;     // LB
     uint32_t padChordMod2 = 0x0200;     // RB
-    uint32_t padToggleFreecam = 0x8000; // Y
-    uint32_t padToggleMenu = 0x4000;    // X
+    uint32_t padToggleFreecam = 0;      // off: L3 + R3 toggles freecam
+    uint32_t padToggleMenu = 0x8000;    // Y (LB + RB + X belongs to VImenu)
     uint32_t padTeleport = 0x1000;      // A
     uint32_t padMoveUp = kPadTriggerRT;   // RT
     uint32_t padMoveDown = kPadTriggerLT; // LT
@@ -67,10 +69,7 @@ struct Config {
     bool requireCtrl = true;
     bool requireShift = false;
     bool requireAlt = false;
-    uint32_t toggleCamVk = VK_F2;
-    uint32_t toggleCamAltVk = VK_INSERT;  // no modifiers; 0 = disabled
     uint32_t toggleHudVk = VK_F1;
-    uint32_t inspectorVk = VK_F3;
     uint32_t cornerVk = VK_F4;
     // [hud]
     HudMode hudMode = HudMode::Minimal;

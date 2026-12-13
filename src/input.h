@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include "camera.h"
 #include "config.h"
+#include "vicesuite.h"
 
 #include <Windows.h>
 
@@ -44,8 +46,8 @@ struct MenuInput {
 };
 
 struct GlobalChords {
-    bool toggleCam = false;  // LB + RB + Y
-    bool toggleMenu = false; // LB + RB + X
+    bool toggleCam = false;  // LB + RB + pad_toggle_freecam (off by default; L3 + R3 is the freecam chord)
+    bool toggleMenu = false; // LB + RB + Y
     bool teleport = false;   // LB + RB + A
 };
 
@@ -204,6 +206,11 @@ void DrainUiMessages(UiMessageFn handler);
 
 // Physical key state through the GetAsyncKeyState trampoline (never masked).
 bool RealKeyDown(uint32_t vk);
+// Exact modifier set ([hotkeys] require_*) for the HUD and corner keys, as vicesuite::kMod* bits.
+inline unsigned HotkeyMods(const Config& cfg) {
+    return (cfg.requireCtrl ? vicesuite::kModCtrl : 0u) | (cfg.requireShift ? vicesuite::kModShift : 0u) |
+           (cfg.requireAlt ? vicesuite::kModAlt : 0u);
+}
 
 // Gathers one frame of KBM + gamepad input. Returns zero flight input (but still reports
 // the L3+R3 toggle) when FreeCam is off or the game is not focused. When textInputActive

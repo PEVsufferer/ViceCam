@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // ViceCamTestHost: a tiny DX12 "game" for testing ViceCam live. Local builds only, never
 // packaged.
 //
