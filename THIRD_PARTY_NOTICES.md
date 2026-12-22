@@ -1,6 +1,6 @@
 # Third-Party Notices & Attributions
 
-ViceCam integrates standalone components and SDK interfaces from the following open-source projects:
+ViceCam is licensed under the GNU GPL v3.0 or later (see `LICENSE`). It integrates standalone components and SDK interfaces from the following open-source projects:
 
 ---
 

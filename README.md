@@ -81,9 +81,16 @@ To rebind, edit `ViceCam.ini`: `[controls]` takes VK codes and XInput bitmasks /
 nv-profile --mb 2048
 ```
 
-## Security
+## Security & Verification
 
-ViceCam is user-mode only: no kernel drivers, no sockets, no telemetry, and the only files it writes are its two INI files. It hooks DirectX 12 (`Present`, `ResizeBuffers`, `ExecuteCommandLists`) and the input APIs. Each release includes `SHA256SUMS.txt` for the zip.
+- **Offline, single-player only:** ViceCam is user-mode only: no kernel drivers, no networking libraries or sockets, and no telemetry. The only files it writes are its two INI files in `%LOCALAPPDATA%\ViceSuite\ViceCam\`. It hooks DirectX 12 (`Present`, `ResizeBuffers`, `ExecuteCommandLists`) and the input APIs. Do not use it online or alongside anti-cheat software.
+- **License:** Licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)); third-party attributions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Verify downloads:** Every release includes `SHA256SUMS.txt` and GitHub build-provenance attestations:
+
+```powershell
+Get-FileHash .\ViceCam-v<version>-win64.zip -Algorithm SHA256
+gh attestation verify .\ViceCam-v<version>-win64.zip --owner PEVsufferer
+```
 
 ## Building from source
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.2 (2026-12-22)
+
+### Changed
+- CI release workflow now attests `dist/SHA256SUMS.txt` alongside the release `.zip` and `.asi` via `actions/attest-build-provenance@v2`.
+- Standardized the **Security & Verification** section in `README.md` with offline single-player details, GPL-3.0-or-later licensing, and `SHA256SUMS.txt` + GitHub attestation verification commands.
+- Aligned `THIRD_PARTY_NOTICES.md` header and packaging comment for license consistency.
+- Maintenance release only: zero functional, gameplay, or config-breaking changes.
+
 ## v1.2.1
 
 ### Fixed
