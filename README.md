@@ -124,3 +124,5 @@ ViceCam is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)).
 - Scripted-camera lifecycle, flight math, player freeze, streaming focus, and teleport design derived from **[CaullenOmdahl/vi-spectator-cam](https://github.com/CaullenOmdahl/vi-spectator-cam)** (MIT).
 - Native bridge (native discovery, invoker, fault guard, script-thread hook, SDK headers) derived from **[letilav0/VISE](https://github.com/letilav0/VISE)** (MIT).
 - Full MIT texts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Free & open source forever — if you'd like to help cover dev costs or buy me a coffee, [Ko-fi](https://ko-fi.com/devsott) is open (totally optional!).
